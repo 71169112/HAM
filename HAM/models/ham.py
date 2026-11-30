@@ -54,8 +54,11 @@ class MembershipAttention(nn.Module):
     def _split_heads(self, vectors):
         return vectors.reshape(len(vectors), self.heads, self.head_width).transpose(0, 1)
 
-    def forward(self, receivers, senders, allowed, receiver_categories, sender_categories):
+    def forward(self, receivers, senders, allowed, receiver_categories, sender_categories,
+                receiver_weights=None):
         normalized_receivers = self.receiver_norm(receivers)
+        if receiver_weights is not None:
+            normalized_receivers = normalized_receivers * receiver_weights
         normalized_senders = self.sender_norm(senders)
         queries = self._split_heads(self.receiver_projection(normalized_receivers, receiver_categories))
         keys = self._split_heads(self.sender_key(normalized_senders, sender_categories))
@@ -84,9 +87,10 @@ class HypergraphEncoder(nn.Module):
 
     def forward(self, entity_vectors):
         vertices = entity_vectors.index_select(0, self.vertex_ids)
-        groups = entity_vectors.index_select(0, self.group_ids) * self.group_importance
+        groups = entity_vectors.index_select(0, self.group_ids)
         refreshed_groups = self.node_to_edge(groups, vertices, self.membership.T,
-                                             self.group_categories, self.vertex_categories)
+                                             self.group_categories, self.vertex_categories,
+                                             receiver_weights=self.group_importance)
         refreshed_vertices = self.edge_to_node(vertices, refreshed_groups, self.membership,
                                                self.vertex_categories, self.group_categories)
         return refreshed_groups, refreshed_vertices
